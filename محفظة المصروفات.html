@@ -251,12 +251,13 @@ nav button.on span{background:linear-gradient(135deg,var(--teal),var(--teal-l));
     </div>
 
     <div class="card">
-      <h2>الدخل والرصيد (هذا الشهر)</h2>
-      <div class="stats">
+      <h2>الرصيد والدخل</h2>
+      <div class="budgethead"><b id="walletBal">0</b><span>رصيد المحفظة (النقد الفعلي بيدك)</span></div>
+      <div class="stats" style="margin-top:12px">
         <div class="stat"><small>دخل الشهر</small><b id="incMonth" style="color:var(--teal)">0</b></div>
         <div class="stat"><small>صرف الشهر</small><b id="expMonth" style="color:var(--orange)">0</b></div>
       </div>
-      <div class="budgethead" style="margin-top:12px"><b id="netMonth">0</b><span>الصافي المتبقي</span></div>
+      <div class="budgethead" style="margin-top:12px"><b id="netMonth">0</b><span>صافي نقد الشهر (دخل وقبض − صرف)</span></div>
       <button class="btn teal" onclick="openIncome()">+ إضافة دخل</button>
       <div id="incList" style="margin-top:8px"></div>
     </div>
@@ -299,7 +300,7 @@ nav button.on span{background:linear-gradient(135deg,var(--teal),var(--teal-l));
     <div class="card">
       <div class="stats">
         <div class="stat"><small>دخل الفترة</small><b id="repInc" style="color:var(--teal)">0</b></div>
-        <div class="stat"><small>الصافي (دخل - صرف)</small><b id="repNet">0</b></div>
+        <div class="stat"><small>الصافي النقدي (مع السندات)</small><b id="repNet">0</b></div>
       </div>
     </div>
     <div class="card">
@@ -486,10 +487,14 @@ nav button.on span{background:linear-gradient(135deg,var(--teal),var(--teal-l));
     <h3 id="ctTitle">حركة جديدة</h3>
     <label>النوع</label>
     <select id="ctType">
-      <option value="lent">دين جديد (أعطيته)</option>
-      <option value="collect">استلمت منه دفعة</option>
-      <option value="borrow">اقترضت منه</option>
-      <option value="repay">سدّدت له</option>
+      <optgroup label="سند صرف — فلوس طلعت من المحفظة">
+        <option value="lent">دين جديد (أعطيته)</option>
+        <option value="repay">سدّدت له (اللي عليّ)</option>
+      </optgroup>
+      <optgroup label="سند قبض — فلوس دخلت المحفظة">
+        <option value="collect">استلمت منه دفعة</option>
+        <option value="borrow">اقترضت منه</option>
+      </optgroup>
     </select>
     <label>المبلغ</label>
     <input id="ctAmt" type="number" inputmode="decimal">
@@ -498,6 +503,7 @@ nav button.on span{background:linear-gradient(135deg,var(--teal),var(--teal-l));
     <label>التاريخ</label>
     <input id="ctDate" type="date">
     <button class="btn" onclick="saveTxn()">حفظ</button>
+    <button class="btn red hide" id="ctDelBtn" onclick="delTxnFromSheet()">حذف الحركة</button>
     <button class="btn sec" onclick="closeTxn()">إلغاء</button>
   </div>
 </div>
@@ -994,9 +1000,11 @@ function saveIncome(){
 function delIncome(id){askConfirm('حذف الدخل','راح يتم حذف سجل الدخل نهائياً.',()=>{S.incomes=S.incomes.filter(x=>x.id!==id);save();renderAll()},'حذف')}
 function renderIncome(){
   const ym=today().slice(0,7);
-  const im=sum(S.incomes.filter(e=>e.date.slice(0,7)===ym)),em=sum(S.expenses.filter(e=>e.date.slice(0,7)===ym)),net=im-em;
+  const im=sum(S.incomes.filter(e=>e.date.slice(0,7)===ym)),em=sum(S.expenses.filter(e=>e.date.slice(0,7)===ym));
+  const net=cashNet(d=>d.slice(0,7)===ym); // صافي نقد الشهر: دخل + قبض − صرف، حسب تاريخ كل سند
   $('incMonth').textContent=fmt(im);$('expMonth').textContent=fmt(em);
   $('netMonth').textContent=fmt(net);$('netMonth').style.color=net<0?'var(--red)':'var(--teal)';
+  const w=walletBalance();$('walletBal').textContent=fmt(w);$('walletBal').style.color=w<0?'var(--red)':'var(--teal)';
   const list=[...S.incomes].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,20);
   $('incList').innerHTML=list.length?list.map(e=>`<div class="item"><div class="ico" style="color:var(--teal)">${ic('trend',22)}</div><div class="grow"><b>${esc(e.src||'دخل')}</b><span>${esc(dayName(e.date))}</span></div><div class="amt" style="color:var(--teal)">${fmt(e.amt)}</div><button class="x" onclick="openIncome('${e.id}')">${ic('edit',16)}</button><button class="x" onclick="delIncome('${e.id}')">${ic('x',16)}</button></div>`).join(''):'<div class="empty">ما سجّلت دخل بعد</div>';
 }
@@ -1051,7 +1059,8 @@ function renderReport(){
   const arr=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   $('repTop').textContent=arr.length?arr[0][0]:'-';
   $('repMax').textContent=fmt(ex.reduce((m,e)=>Math.max(m,e.amt),0));
-  const incTot=sum(S.incomes.filter(e=>inPeriod(e.date))),net=incTot-total;
+  const incTot=sum(S.incomes.filter(e=>inPeriod(e.date)));
+  const net=cashNet(d=>inPeriod(d)); // صافي نقدي للفترة: مع سندات القبض/الصرف حسب تاريخها
   $('repInc').textContent=fmt(incTot);$('repNet').textContent=fmt(net);$('repNet').style.color=net<0?'var(--red)':'var(--teal)';
   $('donut').innerHTML=arr.length?donut(arr,total):'';
   $('repCats').innerHTML=arr.length?arr.map(([c,v],i)=>{const b=S.catBudgets[c],over=period==='month'&&b&&v>b;return `<div class="lg"><i style="background:${PAL[i%PAL.length]}"></i><span class="n">${esc(c)}${over?' <span class="tag late">تجاوز</span>':''}</span><span class="p">${(v/total*100).toFixed(0)}%</span><span class="v">${fmt(v)}</span></div>`}).join(''):'<div class="empty">لا توجد بيانات لهذه الفترة</div>';
@@ -1074,7 +1083,7 @@ function openReport(){
   const ym=today().slice(0,7),[y,m]=ym.split('-');
   $('rptTitle').textContent='تقرير '+MONTHS[+m-1]+' '+y;
   const ex=S.expenses.filter(e=>e.date.slice(0,7)===ym),inc=S.incomes.filter(e=>e.date.slice(0,7)===ym);
-  const totE=sum(ex),totI=sum(inc),net=totI-totE;
+  const totE=sum(ex),totI=sum(inc),net=cashNet(d=>d.slice(0,7)===ym);
   const by={};ex.forEach(e=>by[e.cat]=(by[e.cat]||0)+e.amt);
   const arr=Object.entries(by).sort((a,b)=>b[1]-a[1]);
   const top=[...ex].sort((a,b)=>b.amt-a.amt).slice(0,5);
@@ -1084,7 +1093,8 @@ function openReport(){
   h+=`<h3 class="rh">حسب النوع</h3>`;
   h+=arr.length?arr.map(([c,v])=>`<div class="rbar"><div class="rbar-h"><span>${esc(c)}</span><b>${fmt(v)} · ${(totE?v/totE*100:0).toFixed(0)}%</b></div><div class="track"><div class="fill" style="width:${totE?v/totE*100:0}%"></div></div></div>`).join(''):'<div class="empty">لا مصروفات هذا الشهر</div>';
   if(top.length)h+=`<h3 class="rh">أكبر المصروفات</h3><div class="rcard">`+top.map(e=>`<div class="rrow"><span>${esc(e.cat)}${e.note?' — '+esc(e.note):''}</span><b>${fmt(e.amt)}</b></div>`).join('')+`</div>`;
-  h+=`<h3 class="rh">الأقساط والعملاء</h3><div class="rcard"><div class="rrow"><span>أقساط متبقية</span><b>${fmt(inst)}</b></div><div class="rrow"><span>لي عند العملاء</span><b style="color:var(--teal)">${fmt(owedMe)}</b></div><div class="rrow"><span>عليّ للعملاء</span><b style="color:var(--red)">${fmt(iOwe)}</b></div></div>`;
+  const wb=walletBalance();
+  h+=`<h3 class="rh">الأقساط والعملاء</h3><div class="rcard"><div class="rrow"><span>أقساط متبقية</span><b>${fmt(inst)}</b></div><div class="rrow"><span>لي عند العملاء</span><b style="color:var(--teal)">${fmt(owedMe)}</b></div><div class="rrow"><span>عليّ للعملاء</span><b style="color:var(--red)">${fmt(iOwe)}</b></div><div class="rrow"><span>رصيد المحفظة (نقد فعلي)</span><b style="color:${wb<0?'var(--red)':'var(--teal)'}">${fmt(wb)}</b></div></div>`;
   h+=`<div class="rfoot">محفظة المصروفات · ${today()}</div>`;
   $('rptBody').innerHTML=h;$('report').classList.remove('hide');
 }
@@ -1092,10 +1102,22 @@ function closeReport(){$('report').classList.add('hide')}
 function printReport(){try{window.print()}catch(e){toast('الطباعة غير مدعومة هنا، خذ لقطة شاشة')}}
 
 /* =========== العملاء وكشف الحساب =========== */
-const TXN_LABEL={lent:'دين (أعطيته)',collect:'استلمت دفعة',borrow:'اقترضت منه',repay:'سدّدت له'};
+const TXN_LABEL={lent:'سند صرف · دين أعطيته',collect:'سند قبض · استلمت دفعة',borrow:'سند قبض · اقترضت منه',repay:'سند صرف · سدّدت له'};
 const txnSign=t=>(t.type==='lent'||t.type==='repay')?1:-1;
+const txnIsOut=t=>txnSign(t)===1; /* سند صرف: فلوس طلعت من المحفظة */
 function clientBalance(c){return (c.txns||[]).reduce((s,t)=>s+txnSign(t)*t.amt,0)}
-let editClient=null,curClient=null,stClient=null;
+/* دفتر نقدي: كل سند قبض(+)/صرف(−) حسب تاريخه — دخل=قبض، صرف=صرف، وحركات العملاء */
+function cashEvents(){
+  const ev=[];
+  (S.incomes||[]).forEach(i=>ev.push({date:i.date,amt:+i.amt||0}));
+  (S.expenses||[]).forEach(e=>ev.push({date:e.date,amt:-(+e.amt||0)}));
+  (S.clients||[]).forEach(c=>(c.txns||[]).forEach(t=>ev.push({date:t.date,amt:(txnIsOut(t)?-1:1)*(+t.amt||0)})));
+  return ev;
+}
+function cashNet(pred){return cashEvents().reduce((s,e)=>s+(pred(e.date)?e.amt:0),0)}
+/* الرصيد الحالي = مجموع السندات لحد تاريخ اليوم (السندات المستقبلية ما تتحسب للحين) */
+function walletBalance(){const t=today();return cashNet(d=>d<=t)}
+let editClient=null,curClient=null,stClient=null,editTxn=null;
 function openClient(id){
   editClient=id||null;const c=id?S.clients.find(x=>x.id===id):null;
   $('clTitle').textContent=c?'تعديل عميل':'عميل جديد';
@@ -1114,21 +1136,27 @@ function saveClient(){
 function delClientFromSheet(){const id=editClient;if(!id)return;
   askConfirm('حذف العميل','راح يتم حذف العميل وكل حركاته نهائياً.',()=>{S.clients=S.clients.filter(x=>x.id!==id);closeClient();if(stClient===id)closeStatement();save();renderAll()},'حذف');
 }
-function openTxn(clientId){
-  curClient=clientId;const c=S.clients.find(x=>x.id===clientId);
-  $('ctTitle').textContent='حركة · '+(c?c.name:'');
-  $('ctType').value='lent';$('ctAmt').value='';$('ctNote').value='';$('ctDate').value=today();
+function openTxn(clientId,txnId){
+  curClient=clientId;editTxn=txnId||null;
+  const c=S.clients.find(x=>x.id===clientId);
+  const t=txnId&&c?(c.txns||[]).find(x=>x.id===txnId):null;
+  $('ctTitle').textContent=(t?'تعديل حركة · ':'حركة · ')+(c?c.name:'');
+  $('ctType').value=t?t.type:'lent';$('ctAmt').value=t?t.amt:'';$('ctNote').value=t?(t.note||''):'';$('ctDate').value=t?t.date:today();
+  $('ctDelBtn').classList.toggle('hide',!t);
   $('ctsheet').classList.add('show');
 }
-function closeTxn(){$('ctsheet').classList.remove('show')}
+function closeTxn(){$('ctsheet').classList.remove('show');editTxn=null}
 function saveTxn(){
   const c=S.clients.find(x=>x.id===curClient);if(!c){closeTxn();return}
   const a=parseFloat($('ctAmt').value);if(!a||a<=0){toast('اكتب المبلغ');return}
-  c.txns.push({id:uid(),type:$('ctType').value,amt:a,note:$('ctNote').value.trim(),date:$('ctDate').value||today()});
-  closeTxn();save();renderAll();
+  const o={type:$('ctType').value,amt:r2(a),note:$('ctNote').value.trim(),date:$('ctDate').value||today()};
+  if(editTxn){const t=(c.txns||[]).find(x=>x.id===editTxn);if(t)Object.assign(t,o)}
+  else c.txns.push({id:uid(),...o});
+  const was=editTxn;closeTxn();save();renderAll();
   if(stClient===c.id)openStatement(c.id);
-  toast('تم تسجيل الحركة ✓');
+  toast(was?'تم تعديل الحركة ✓':'تم تسجيل الحركة ✓');
 }
+function delTxnFromSheet(){if(!editTxn)return;const cid=curClient,tid=editTxn;closeTxn();delTxn(cid,tid)}
 function delTxn(clientId,txnId){const c=S.clients.find(x=>x.id===clientId);if(!c)return;
   askConfirm('حذف الحركة','راح يتم حذف هذه الحركة من كشف الحساب.',()=>{c.txns=c.txns.filter(t=>t.id!==txnId);save();renderAll();if(stClient===clientId)openStatement(clientId)},'حذف');
 }
@@ -1152,8 +1180,8 @@ function openStatement(id){
   $('stTitle').textContent='كشف حساب · '+c.name;
   const txns=[...(c.txns||[])].sort((a,b)=>a.date.localeCompare(b.date)||String(a.id).localeCompare(String(b.id)));
   let rows='';
-  txns.forEach(t=>{const s=txnSign(t);
-    rows+=`<div class="rrow"><span>${esc(dayName(t.date))} · ${TXN_LABEL[t.type]||''}${t.note?' — '+esc(t.note):''}</span><span style="display:flex;gap:8px;align-items:center"><b style="color:${s>0?'var(--teal)':'var(--red)'}">${s>0?'+':'−'}${fmt(t.amt)}</b><button class="x" onclick="delTxn('${c.id}','${t.id}')">${ic('x',15)}</button></span></div>`;
+  txns.forEach(t=>{const cashIn=!txnIsOut(t);
+    rows+=`<div class="rrow"><span>${esc(dayName(t.date))} · ${TXN_LABEL[t.type]||''}${t.note?' — '+esc(t.note):''}</span><span style="display:flex;gap:8px;align-items:center"><b style="color:${cashIn?'var(--teal)':'var(--red)'}">${cashIn?'+':'−'}${fmt(t.amt)}</b><button class="x" onclick="openTxn('${c.id}','${t.id}')">${ic('edit',15)}</button><button class="x" onclick="delTxn('${c.id}','${t.id}')">${ic('x',15)}</button></span></div>`;
   });
   const bal=clientBalance(c),lbl=bal>0?'لي عنده':bal<0?'عليّ له':'مُسوّى',col=bal>0?'var(--teal)':bal<0?'var(--red)':'var(--muted)';
   let h=`<div class="rcard"><div class="rrow"><span>الرصيد الحالي</span><b style="color:${col}">${fmt(Math.abs(bal))} · ${lbl}</b></div>${c.note?`<div class="rrow"><span>ملاحظة</span><b>${esc(c.note)}</b></div>`:''}</div>`;
@@ -1271,7 +1299,7 @@ function dlCSV(name,rows){
 }
 function exportExpenses(){const rows=[['التاريخ','النوع','الملاحظة','المبلغ']];[...S.expenses].sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>rows.push([e.date,e.cat,e.note||'',e.amt]));dlCSV('masrofi-expenses-'+today()+'.csv',rows)}
 function exportIncome(){const rows=[['التاريخ','المصدر','المبلغ']];[...S.incomes].sort((a,b)=>a.date.localeCompare(b.date)).forEach(e=>rows.push([e.date,e.src||'',e.amt]));dlCSV('masrofi-income-'+today()+'.csv',rows)}
-function exportClients(){const rows=[['العميل','التاريخ','النوع','المبلغ','الملاحظة']];S.clients.forEach(c=>{[...(c.txns||[])].sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>rows.push([c.name,t.date,TXN_LABEL[t.type]||t.type,txnSign(t)*t.amt,t.note||'']))});dlCSV('masrofi-clients-'+today()+'.csv',rows)}
+function exportClients(){const rows=[['العميل','التاريخ','النوع','المبلغ','الملاحظة']];S.clients.forEach(c=>{[...(c.txns||[])].sort((a,b)=>a.date.localeCompare(b.date)).forEach(t=>rows.push([c.name,t.date,TXN_LABEL[t.type]||t.type,(txnIsOut(t)?-1:1)*t.amt,t.note||'']))});dlCSV('masrofi-clients-'+today()+'.csv',rows)}
 function downloadBackup(){
   try{
     const blob=new Blob([JSON.stringify(S)],{type:'application/json'});
