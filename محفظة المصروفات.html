@@ -252,7 +252,7 @@ nav button.on span{background:linear-gradient(135deg,var(--teal),var(--teal-l));
 
     <div class="card">
       <h2>الرصيد والدخل</h2>
-      <div class="budgethead"><b id="walletBal">0</b><span>رصيد المحفظة (النقد الفعلي بيدك)</span></div>
+      <div class="budgethead"><b id="walletBal">0</b><span>رصيد المحفظة (دخلك − مصاريفك − تسديداتك · الاقتراض يظهر كدين بالعملاء)</span></div>
       <div class="stats" style="margin-top:12px">
         <div class="stat"><small>دخل الشهر</small><b id="incMonth" style="color:var(--teal)">0</b></div>
         <div class="stat"><small>صرف الشهر</small><b id="expMonth" style="color:var(--orange)">0</b></div>
@@ -300,7 +300,7 @@ nav button.on span{background:linear-gradient(135deg,var(--teal),var(--teal-l));
     <div class="card">
       <div class="stats">
         <div class="stat"><small>دخل الفترة</small><b id="repInc" style="color:var(--teal)">0</b></div>
-        <div class="stat"><small>الصافي النقدي (مع السندات)</small><b id="repNet">0</b></div>
+        <div class="stat"><small>الصافي (دخل − مصاريف − تسديد)</small><b id="repNet">0</b></div>
       </div>
     </div>
     <div class="card">
@@ -1105,13 +1105,16 @@ function printReport(){try{window.print()}catch(e){toast('الطباعة غير 
 const TXN_LABEL={lent:'سند صرف · دين أعطيته',collect:'سند قبض · استلمت دفعة',borrow:'سند قبض · اقترضت منه',repay:'سند صرف · سدّدت له'};
 const txnSign=t=>(t.type==='lent'||t.type==='repay')?1:-1;
 const txnIsOut=t=>txnSign(t)===1; /* سند صرف: فلوس طلعت من المحفظة */
+/* أثر الحركة على رصيدك الخاص: إقراض/تسديد تطلع من فلوسك (−)، استرجاع دين لك يرجع فلوسك (+)،
+   أما الاقتراض فدين عليك ينتسجّل بالعملاء بس وما يزيد رصيدك (0) */
+function txnCash(t){return (t.type==='lent'||t.type==='repay')?-1:(t.type==='collect')?1:0}
 function clientBalance(c){return (c.txns||[]).reduce((s,t)=>s+txnSign(t)*t.amt,0)}
-/* دفتر نقدي: كل سند قبض(+)/صرف(−) حسب تاريخه — دخل=قبض، صرف=صرف، وحركات العملاء */
+/* دفتر نقدي: الدخل(+) والمصاريف(−) وحركات العملاء حسب أثرها على فلوسك — كل سند بتاريخه */
 function cashEvents(){
   const ev=[];
   (S.incomes||[]).forEach(i=>ev.push({date:i.date,amt:+i.amt||0}));
   (S.expenses||[]).forEach(e=>ev.push({date:e.date,amt:-(+e.amt||0)}));
-  (S.clients||[]).forEach(c=>(c.txns||[]).forEach(t=>ev.push({date:t.date,amt:(txnIsOut(t)?-1:1)*(+t.amt||0)})));
+  (S.clients||[]).forEach(c=>(c.txns||[]).forEach(t=>{const cs=txnCash(t);if(cs)ev.push({date:t.date,amt:cs*(+t.amt||0)})}));
   return ev;
 }
 function cashNet(pred){return cashEvents().reduce((s,e)=>s+(pred(e.date)?e.amt:0),0)}
