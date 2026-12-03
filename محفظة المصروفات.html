@@ -384,10 +384,6 @@ nav button.on span{background:linear-gradient(135deg,var(--teal),var(--teal-l));
     </div>
     <div class="card">
       <h2>عام</h2>
-      <div class="switch">
-        <span>احسب دفعات الأقساط والديون ضمن المصروفات</span>
-        <input type="checkbox" id="optPay" onchange="S.payAsExpense=this.checked;save()">
-      </div>
       <label>رمز العملة</label>
       <input id="optCur" type="text" maxlength="8" onchange="S.cur=this.value.trim()||'د.ع';save();renderAll()">
     </div>
@@ -1249,7 +1245,7 @@ function confirmPay(){
   const a=parseFloat($('pAmt').value);if(!a||a<=0){toast('اكتب المبلغ');return}
   const rem=d.total-d.paid,pay=Math.min(a,rem);d.paid=r2(d.paid+pay);
   if(d.kind==='inst'&&d.due&&d.paid<d.total){const x=new Date(d.due+'T00:00:00');x.setMonth(x.getMonth()+1);d.due=ymd(x)}
-  if(S.payAsExpense&&d.kind!=='owed')S.expenses.push({id:uid(),amt:pay,cat:PAYCAT,note:d.name,date:today()});
+  if(d.kind!=='owed')S.expenses.push({id:uid(),amt:pay,cat:PAYCAT,note:d.name,date:today()});
   closePay();save();renderAll();toast(d.paid>=d.total?'تم التسديد بالكامل ✓':'تم تسجيل الدفعة ✓');
 }
 function delDebt(id){askConfirm('حذف السجل','راح يتم حذف هذا الدين أو القسط نهائياً.',()=>{S.debts=S.debts.filter(x=>x.id!==id);save();renderAll()},'حذف')}
@@ -1353,7 +1349,7 @@ function renderStore(){
 function renderAll(){
   const n=new Date();
   $('hdate').textContent=DAYS[n.getDay()]+' '+n.getDate()+' '+MONTHS[n.getMonth()];
-  $('optPay').checked=!!S.payAsExpense;$('optCur').value=S.cur;$('optBudget').value=S.budget||'';$('optLight').checked=S.mode==='light';
+  $('optCur').value=S.cur;$('optBudget').value=S.budget||'';$('optLight').checked=S.mode==='light';
   $('cBg').value=S.theme.bg;$('cA').value=S.theme.a;$('cB').value=S.theme.b;
   renderSwatches();renderCats();renderExpFilter();renderHome();renderReminders();renderBudget();renderIncome();renderReport();renderDebts();renderClients();renderStore();renderCatManage();renderCatBudgets();renderRecurring();renderRecInc();
 }
